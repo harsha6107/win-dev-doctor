@@ -183,6 +183,32 @@ MCP_TOOLS: list[dict[str, Any]] = [
 ]
 
 
+# Resource URI -> (name, description, mimeType, backing tool, tool arguments).
+MCP_RESOURCES: dict[str, tuple[str, str, str, str, dict[str, Any]]] = {
+    "wdd://report": (
+        "Diagnostic Report",
+        "Full JSON diagnostic report from win-dev-doctor checks.",
+        "application/json",
+        "run_health_check",
+        {},
+    ),
+    "win-dev-doctor://report": (
+        "Markdown Diagnostic Report",
+        "Shareable Markdown diagnostic report with local usernames redacted.",
+        "text/markdown",
+        "generate_report",
+        {"format": "md"},
+    ),
+    "win-dev-doctor://path": (
+        "PATH Audit",
+        "JSON audit of the PATH environment variable: missing, duplicate and shadowed entries.",
+        "application/json",
+        "inspect_path",
+        {},
+    ),
+}
+
+
 def _text_result(payload: Any, *, is_error: bool = False) -> dict[str, Any]:
     text = payload if isinstance(payload, str) else json.dumps(payload, indent=2)
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
@@ -407,33 +433,27 @@ def handle_jsonrpc_message(msg: dict[str, Any]) -> dict[str, Any] | None:
 
     if method == "resources/list":
         resources = [
-            {
-                "uri": "wdd://report",
-                "name": "Diagnostic Report",
-                "description": "Full JSON diagnostic report from win-dev-doctor checks.",
-                "mimeType": "application/json",
-            }
+            {"uri": uri, "name": name, "description": description, "mimeType": mime}
+            for uri, (name, description, mime, _tool, _tool_args) in MCP_RESOURCES.items()
         ]
         return {"jsonrpc": "2.0", "id": msg_id, "result": {"resources": resources}}
 
     if method == "resources/read":
         uri = params.get("uri") if isinstance(params, dict) else None
-        if uri != "wdd://report":
+        spec = MCP_RESOURCES.get(uri) if isinstance(uri, str) else None
+        if spec is None:
             error = {"code": -32602, "message": "Unknown resource URI"}
             return {"jsonrpc": "2.0", "id": msg_id, "error": error}
-        report = call_mcp_tool("check_environment", {})
+        _name, _description, mime, tool_name, tool_args = spec
+        tool_result = call_mcp_tool(tool_name, dict(tool_args))
+        text = tool_result["content"][0]["text"]
+        if tool_result.get("isError"):
+            error = {"code": -32603, "message": f"Failed to read resource: {text}"}
+            return {"jsonrpc": "2.0", "id": msg_id, "error": error}
         return {
             "jsonrpc": "2.0",
             "id": msg_id,
-            "result": {
-                "contents": [
-                    {
-                        "uri": "wdd://report",
-                        "mimeType": "application/json",
-                        "text": json.dumps(report, indent=2),
-                    }
-                ]
-            },
+            "result": {"contents": [{"uri": uri, "mimeType": mime, "text": text}]},
         }
 
     if method == "tools/list":

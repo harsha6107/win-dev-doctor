@@ -158,3 +158,62 @@ def test_mcp_tools_include_safety_annotations() -> None:
     assert by_name["preview_fixes"]["annotations"] == {"readOnlyHint": True, "destructiveHint": False}
     assert by_name["kill_port"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True}
     assert by_name["clean_caches"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True}
+
+
+def test_mcp_resources_list_advertises_report_and_path() -> None:
+    init = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    assert init is not None
+    assert "resources" in init["result"]["capabilities"]
+
+    listed = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "resources/list"})
+    assert listed is not None
+    by_uri = {item["uri"]: item for item in listed["result"]["resources"]}
+    assert {"wdd://report", "win-dev-doctor://report", "win-dev-doctor://path"} <= set(by_uri)
+    assert by_uri["win-dev-doctor://report"]["mimeType"] == "text/markdown"
+    assert by_uri["win-dev-doctor://path"]["mimeType"] == "application/json"
+
+
+def test_mcp_resources_read_path_returns_json_audit() -> None:
+    response = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "win-dev-doctor://path"}}
+    )
+    assert response is not None
+    content = response["result"]["contents"][0]
+    assert content["uri"] == "win-dev-doctor://path"
+    assert content["mimeType"] == "application/json"
+    audit = json.loads(content["text"])
+    assert {"total_entries", "missing", "duplicates", "shadows"} <= set(audit)
+
+
+def test_mcp_resources_read_markdown_report() -> None:
+    response = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "resources/read",
+            "params": {"uri": "win-dev-doctor://report"},
+        }
+    )
+    assert response is not None
+    content = response["result"]["contents"][0]
+    assert content["mimeType"] == "text/markdown"
+    assert "# win-dev-doctor Report" in content["text"]
+
+
+def test_mcp_legacy_wdd_report_resource_returns_health_check_json() -> None:
+    response = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 5, "method": "resources/read", "params": {"uri": "wdd://report"}}
+    )
+    assert response is not None
+    assert "error" not in response
+    text = response["result"]["contents"][0]["text"]
+    assert "Unknown tool" not in text
+    assert isinstance(json.loads(text), (dict, list))
+
+
+def test_mcp_resources_read_unknown_uri_is_invalid_params() -> None:
+    response = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 6, "method": "resources/read", "params": {"uri": "win-dev-doctor://nope"}}
+    )
+    assert response is not None
+    assert response["error"]["code"] == -32602
