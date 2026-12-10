@@ -863,7 +863,10 @@ def setup(
         typer.Option(
             "--client",
             "-c",
-            help="Comma-separated clients (claude-desktop, claude-code, cursor, vscode) or 'all'.",
+            help=(
+                "Comma-separated clients (claude-desktop, claude-code, cursor, vscode, "
+                "windsurf, zed, cline) or 'all'."
+            ),
         ),
     ] = None,
     runner: Annotated[

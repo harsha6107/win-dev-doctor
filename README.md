@@ -149,7 +149,7 @@ With `--json --yes`, the command also cleans the selected caches and reports
 
 Run `wdd mcp` to start a zero-dependency stdio MCP server exposing `run_health_check`, `inspect_path`, `list_ports`, `kill_port`, `scan_caches`, `clean_caches`, `preview_fixes`, and `generate_report`. You can also browse its tools and score on [Glama](https://glama.ai/mcp/servers/reillywalter/win-dev-doctor).
 
-Auto-configure **Claude Desktop, Claude Code, Cursor, or VS Code** in one command (creates a `.bak` backup before editing), or inspect detected configs with `wdd config`:
+Auto-configure **Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Zed, or Cline** in one command (creates a `.bak` backup before editing), or inspect detected configs with `wdd config`:
 
 ```powershell
 wdd config                                # Show detected AI clients & config paths
@@ -160,7 +160,7 @@ wdd setup --client claude-desktop,cursor  # Target specific clients
 wdd ports --watch                         # Live-refresh listening dev ports
 ```
 
-`wdd setup --status` checks all four clients, including ones with no config file.
+`wdd setup --status` checks all supported clients, including ones with no config file.
 Use `--client cursor,vscode` to narrow the list. A registered launcher is
 resolved using the current environment; a stale launcher could not be found.
 The check does not start any servers.
@@ -175,8 +175,11 @@ In clients with a prompt picker, choose `troubleshoot-port` to identify a port's
 | Claude Code | `<project>\.mcp.json` | Per project |
 | Cursor | `%USERPROFILE%\.cursor\mcp.json` | Global |
 | VS Code | `<project>\.vscode\mcp.json` | Per project |
+| Windsurf | `%USERPROFILE%\.codeium\windsurf\mcp_config.json` | Global |
+| Zed | `%APPDATA%\Zed\settings.json` (`~/.config/zed/settings.json` on macOS/Linux) | Global |
+| Cline (VS Code) | `%APPDATA%\Code\User\globalStorage\saoudrizwan.claude-dev\settings\cline_mcp_settings.json` | Global |
 
-`wdd setup` writes the server entry to these files automatically (with a `.bak` backup first). VS Code uses the `servers` key instead of `mcpServers`.
+`wdd setup` writes the server entry to these files automatically (with a `.bak` backup first). VS Code uses the `servers` key instead of `mcpServers`, and Zed uses `context_servers` with `"source": "custom"`. Zed's `settings.json` must be plain JSON (no comments) for `wdd setup` to edit it; otherwise setup reports an error and leaves the file untouched.
 
 Or add manually to your MCP config (`claude_desktop_config.json`, `.mcp.json`, or Cursor MCP settings):
 

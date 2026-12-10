@@ -17,6 +17,8 @@ class ClientSpec:
     name: str
     root_key: str
     include_stdio_type: bool = False
+    # Extra static keys merged into the server entry (e.g. Zed's ``source: custom``).
+    entry_extras: tuple[tuple[str, str], ...] = ()
 
 
 CLIENTS: dict[str, ClientSpec] = {
@@ -24,6 +26,9 @@ CLIENTS: dict[str, ClientSpec] = {
     "claude-code": ClientSpec("claude-code", "Claude Code (.mcp.json)", "mcpServers"),
     "cursor": ClientSpec("cursor", "Cursor", "mcpServers"),
     "vscode": ClientSpec("vscode", "VS Code (.vscode/mcp.json)", "servers", include_stdio_type=True),
+    "windsurf": ClientSpec("windsurf", "Windsurf", "mcpServers"),
+    "zed": ClientSpec("zed", "Zed", "context_servers", entry_extras=(("source", "custom"),)),
+    "cline": ClientSpec("cline", "Cline (VS Code)", "mcpServers"),
 }
 
 
@@ -59,13 +64,32 @@ def resolve_client_path(client_id: str, *, home: Path | None = None, cwd: Path |
     if client_id == "vscode":
         return base_cwd / ".vscode" / "mcp.json"
 
+    if client_id == "windsurf":
+        return base_home / ".codeium" / "windsurf" / "mcp_config.json"
+
+    if client_id == "zed":
+        if sys.platform == "win32":
+            appdata = Path(os.environ.get("APPDATA") or (base_home / "AppData" / "Roaming"))
+            return appdata / "Zed" / "settings.json"
+        return base_home / ".config" / "zed" / "settings.json"
+
+    if client_id == "cline":
+        if sys.platform == "win32":
+            appdata = Path(os.environ.get("APPDATA") or (base_home / "AppData" / "Roaming"))
+            user_dir = appdata / "Code" / "User"
+        elif sys.platform == "darwin":
+            user_dir = base_home / "Library" / "Application Support" / "Code" / "User"
+        else:
+            user_dir = base_home / ".config" / "Code" / "User"
+        return user_dir / "globalStorage" / "saoudrizwan.claude-dev" / "settings" / "cline_mcp_settings.json"
+
     raise ValueError(f"Unsupported client: {client_id}")
 
 
 def detect_installed_clients(*, home: Path | None = None, cwd: Path | None = None) -> list[str]:
     """Return client IDs whose config file or parent app directory already exists."""
     detected: list[str] = []
-    for cid in ("claude-desktop", "cursor", "claude-code", "vscode"):
+    for cid in ("claude-desktop", "cursor", "claude-code", "vscode", "windsurf", "zed", "cline"):
         cfg_path = resolve_client_path(cid, home=home, cwd=cwd)
         if cid == "claude-code":
             if cfg_path.exists():
@@ -89,6 +113,8 @@ def build_server_entry(spec: ClientSpec, *, use_uvx: bool = True) -> dict[str, A
         }
     if spec.include_stdio_type:
         return {"type": "stdio", **entry}
+    if spec.entry_extras:
+        return {**dict(spec.entry_extras), **entry}
     return entry
 
 
