@@ -11,6 +11,7 @@ from win_dev_doctor.checks.caches import clean_cache_dir, format_bytes, scan_cac
 from win_dev_doctor.checks.path_health import inspect_path
 from win_dev_doctor.checks.ports import kill_port, list_listening_ports
 from win_dev_doctor.fixer import apply_fixes
+from win_dev_doctor.mcp_setup import CLIENTS, configure_client
 from win_dev_doctor.registry import discover_checks
 from win_dev_doctor.reporter import render_html_report, render_markdown_report
 
@@ -180,6 +181,40 @@ MCP_TOOLS: list[dict[str, Any]] = [
             },
         },
     },
+    {
+        "name": "setup_mcp_client",
+        "title": "Register win-dev-doctor in an MCP Client",
+        "annotations": {"readOnlyHint": False, "destructiveHint": True},
+        "description": (
+            "Add, update, or remove the win-dev-doctor entry in a supported AI client's MCP "
+            "config file (a .bak backup is written first). Defaults to a dry run that only "
+            "reports what would change."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "client": {
+                    "type": "string",
+                    "enum": list(CLIENTS),
+                    "description": "Target MCP client ID.",
+                },
+                "dry_run": {
+                    "type": "boolean",
+                    "description": "Preview only without writing any file (default: true).",
+                },
+                "remove": {
+                    "type": "boolean",
+                    "description": "Remove the win-dev-doctor entry instead of adding it (default: false).",
+                },
+                "runner": {
+                    "type": "string",
+                    "enum": ["uvx", "wdd"],
+                    "description": "Launch command written to the config: 'uvx' (default) or 'wdd'.",
+                },
+            },
+            "required": ["client"],
+        },
+    },
 ]
 
 
@@ -316,6 +351,33 @@ def call_mcp_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[st
                 else None,
             }
         )
+
+    if name == "setup_mcp_client":
+        client_id = str(args.get("client", "")).strip().lower()
+        if client_id not in CLIENTS:
+            return _text_result(
+                f"Unsupported client '{client_id}'. Choose one of: {', '.join(CLIENTS)}.", is_error=True
+            )
+        runner = str(args.get("runner", "uvx")).strip().lower()
+        if runner not in {"uvx", "wdd"}:
+            return _text_result(f"Unsupported runner '{runner}'. Use 'uvx' or 'wdd'.", is_error=True)
+        dry_run = bool(args.get("dry_run", True))
+        action = configure_client(
+            client_id,
+            use_uvx=runner == "uvx",
+            remove=bool(args.get("remove", False)),
+            dry_run=dry_run,
+        )
+        payload = {
+            "client": action.client_id,
+            "client_name": action.client_name,
+            "config_path": str(action.config_path),
+            "status": action.status,
+            "dry_run": dry_run,
+            "backup_path": str(action.backup_path) if action.backup_path else None,
+            "error": action.error,
+        }
+        return _text_result(payload, is_error=action.status == "error")
 
     if name == "generate_report":
         fmt = str(args.get("format", "md")).strip().lower()

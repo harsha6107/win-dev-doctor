@@ -158,3 +158,57 @@ def test_mcp_tools_include_safety_annotations() -> None:
     assert by_name["preview_fixes"]["annotations"] == {"readOnlyHint": True, "destructiveHint": False}
     assert by_name["kill_port"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True}
     assert by_name["clean_caches"]["annotations"] == {"readOnlyHint": False, "destructiveHint": True}
+
+
+def _call_setup_tool(arguments: dict[str, object]) -> dict:
+    response = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 40,
+            "method": "tools/call",
+            "params": {"name": "setup_mcp_client", "arguments": arguments},
+        }
+    )
+    assert response is not None
+    return response["result"]
+
+
+def test_mcp_setup_mcp_client_defaults_to_dry_run(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    result = _call_setup_tool({"client": "claude-code"})
+    assert result["isError"] is False
+    payload = json.loads(result["content"][0]["text"])
+    assert payload["status"] == "added"
+    assert payload["dry_run"] is True
+    assert not (tmp_path / ".mcp.json").exists()
+
+
+def test_mcp_setup_mcp_client_writes_when_dry_run_false(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {"other": {"command": "npx"}}}))
+
+    result = _call_setup_tool({"client": "claude-code", "dry_run": False, "runner": "wdd"})
+    assert result["isError"] is False
+    payload = json.loads(result["content"][0]["text"])
+    assert payload["status"] == "added"
+    assert payload["backup_path"] is not None
+
+    saved = json.loads((tmp_path / ".mcp.json").read_text())
+    assert saved["mcpServers"]["other"] == {"command": "npx"}
+    assert saved["mcpServers"]["win-dev-doctor"] == {"command": "wdd", "args": ["mcp"]}
+
+
+def test_mcp_setup_mcp_client_rejects_unknown_client_and_runner() -> None:
+    assert _call_setup_tool({"client": "emacs"})["isError"] is True
+    assert _call_setup_tool({"client": "cursor", "runner": "npx"})["isError"] is True
+    assert _call_setup_tool({})["isError"] is True
+
+
+def test_mcp_setup_mcp_client_reports_invalid_config_without_overwriting(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".mcp.json").write_text("{not valid json")
+
+    result = _call_setup_tool({"client": "claude-code", "dry_run": False})
+    assert result["isError"] is True
+    assert json.loads(result["content"][0]["text"])["status"] == "error"
+    assert (tmp_path / ".mcp.json").read_text() == "{not valid json"
