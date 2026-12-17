@@ -68,7 +68,7 @@ class BaseCheck(ABC):
 _TAG_CHECK_IDS: dict[str, frozenset[str]] = {
     "python": frozenset({
         "python-env", "python-launcher", "pyenv", "py-packaging",
-        "pip-config", "pipx", "uv", "ruff", "pyright", "poetry", "conda", "torch-cuda",
+        "pip-config", "pipx", "uv", "ruff", "mypy", "pyright", "poetry", "conda", "torch-cuda",
     }),
     "node": frozenset({
         "node-managers", "fnm", "bun", "deno", "corepack", "js-globals", "biome",

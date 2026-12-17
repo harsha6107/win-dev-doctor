@@ -177,6 +177,7 @@ The descriptions below come from each check's registry metadata. A check's sugge
 | `direnv-hook` | direnv | Check whether direnv is on PATH and report its version. |
 | `mise` | mise | Check whether mise (development tool manager) is on PATH and report its version. |
 | `biome` | Biome | Check whether Biome is on PATH and report its version. |
+| `mypy` | mypy | Check whether mypy is on PATH and report its version. |
 | `pyright` | Pyright | Check whether Pyright is on PATH and report its version. |
 | `ruff` | Ruff | Check whether Ruff is on PATH and report its version. |
 | `ansible` | Ansible | Check whether ansible is on PATH and report its version. |
